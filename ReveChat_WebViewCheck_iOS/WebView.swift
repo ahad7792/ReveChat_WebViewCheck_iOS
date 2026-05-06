@@ -9,11 +9,13 @@ import WebKit
 struct WebView: UIViewRepresentable {
     let url: URL
     @Binding var isLoading: Bool
+    var onPopupRequest: ((URL) -> Void)?
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.mediaTypesRequiringUserActionForPlayback = []
+        configuration.defaultWebpagePreferences.allowsContentJavaScript = true
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
@@ -33,12 +35,17 @@ struct WebView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        Coordinator(onPopupRequest: onPopupRequest)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         var isLoading: Binding<Bool> = .constant(false)
         var lastRequestedURL: URL?
+        let onPopupRequest: ((URL) -> Void)?
+
+        init(onPopupRequest: ((URL) -> Void)?) {
+            self.onPopupRequest = onPopupRequest
+        }
 
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             DispatchQueue.main.async {
@@ -62,6 +69,34 @@ struct WebView: UIViewRepresentable {
             DispatchQueue.main.async {
                 self.isLoading.wrappedValue = false
             }
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            decisionHandler(.allow)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            decidePolicyFor navigationResponse: WKNavigationResponse,
+            decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
+        ) {
+            decisionHandler(.allow)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            createWebViewWith configuration: WKWebViewConfiguration,
+            for navigationAction: WKNavigationAction,
+            windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            if navigationAction.targetFrame == nil, let requestedURL = navigationAction.request.url {
+                onPopupRequest?(requestedURL)
+            }
+            return nil
         }
 
         @available(iOS 15.0, *)
